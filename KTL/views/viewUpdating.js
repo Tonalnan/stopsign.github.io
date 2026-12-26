@@ -1,7 +1,7 @@
 let view = {
     cached: {}, //contains the elements that are being iterated over and updated regularly,
     prevValues: {},
-    scheduled: [],
+    scheduled: new Map(),
 };
 
 /*
@@ -64,17 +64,25 @@ let views = {
 
     },
     scheduleUpdate: function(elementId, value, type) {
-        view.scheduled.push({
-            id:elementId,
-            value:value,
-            type:type
-        })
+        const key = JSON.stringify([elementId, type]);
+        // Reinsert so the queue follows the last write to each field.
+        view.scheduled.delete(key);
+        view.scheduled.set(key, {
+            id: elementId,
+            value: value,
+            type: type
+        });
     },
-    updateScheduled: function() { //Comes from async processes in data, like onComplete
-        for(let scheduled of view.scheduled) {
+    updateScheduled: function() {
+        if (view.scheduled.size === 0) {
+            return;
+        }
+        const scheduledUpdates = view.scheduled;
+        // Updates queued during this flush belong to the next frame.
+        view.scheduled = new Map();
+        for (const scheduled of scheduledUpdates.values()) {
             views.updateVal(scheduled.id, scheduled.value, scheduled.type);
         }
-        view.scheduled = [];
     },
     updateStats:function() {
         for(let attVar in data.atts) {
